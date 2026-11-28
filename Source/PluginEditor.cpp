@@ -11,7 +11,7 @@ namespace
     const Colour mint  { 0xff6fe3c8 };
     const Colour aqua  { 0xff58c7f0 };
     const Point<float> mouthFrac { 0.23f, 0.47f };   // where the fish's mouth sits in the artwork
-    const Point<float> fishCentre { 320.0f, 278.0f };
+    const Point<float> fishCentre { 320.0f, 266.0f };
     constexpr float fishW = 360.0f;
 
     float lerp (float a, float b, float k) { return a + (b - a) * k; }
@@ -88,8 +88,8 @@ void PufferLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool hov
     g.setColour (on ? aqua : Colours::white.withAlpha (0.8f));
     g.drawRoundedRectangle (pill, pill.getHeight() * 0.5f, 2.0f);
     g.setColour (on ? ink : Colours::white);
-    g.setFont (font (17.0f));
-    g.drawText (String (CharPointer_UTF8 ("\xe7\xa9\xba\xe9\x9d\x88")), pill, Justification::centred);   // 空靈
+    g.setFont (font (b.getButtonText().length() > 3 ? 15.0f : 17.0f));
+    g.drawText (b.getButtonText(), pill, Justification::centred);
 }
 
 //==============================================================================
@@ -124,9 +124,14 @@ PufferEditor::PufferEditor (PufferProcessor& p)
     highKnob.onValueChange = [this] { linkedMove (highKnob, midKnob,  lastHigh); lastMid  = midKnob.getValue(); };
 
     etherButton.setName ("ether");
+    etherButton.setButtonText (String (CharPointer_UTF8 ("\xe7\xa9\xba\xe9\x9d\x88")));                          // 空靈
+    deessButton.setName ("deess");
+    deessButton.setButtonText (String (CharPointer_UTF8 ("\xe5\x94\x87\xe9\xbd\x92\xe8\x81\xb2\xe6\xb6\x88\xe9\x99\xa4"))); // 唇齒聲消除
     linkButton.setName ("link");
     addAndMakeVisible (etherButton);
+    addAndMakeVisible (deessButton);
     addAndMakeVisible (linkButton);
+    deessAttach = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "deess", deessButton);
     etherAttach = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "ether", etherButton);
     linkAttach  = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "link",  linkButton);
 
@@ -171,8 +176,9 @@ void PufferEditor::resized()
 {
     midKnob.setBounds  (Rectangle<int> (104, 104).withCentre ({ 128, 470 }));
     highKnob.setBounds (Rectangle<int> (104, 104).withCentre ({ 512, 470 }));
-    etherButton.setBounds (Rectangle<int> (104, 38).withCentre ({ 320, 446 }));
-    linkButton.setBounds  (Rectangle<int> (70, 30).withCentre ({ 320, 504 }));
+    etherButton.setBounds (Rectangle<int> (124, 32).withCentre ({ 320, 418 }));
+    deessButton.setBounds (Rectangle<int> (124, 32).withCentre ({ 320, 468 }));
+    linkButton.setBounds  (Rectangle<int> (70, 26).withCentre ({ 320, 516 }));
 }
 
 void PufferEditor::linkedMove (Slider& moved, Slider& other, double& lastMoved)
@@ -351,5 +357,6 @@ void PufferEditor::paint (Graphics& g)
     g.setFont (lnf.font (11.0f));
     g.setColour (Colours::white.withAlpha (0.85f));
     g.drawText ("ETHER", etherButton.getBounds().withY (etherButton.getBottom() + 1).withHeight (14).expanded (20, 0), Justification::centred);
+    g.drawText ("DE-ESS", deessButton.getBounds().withY (deessButton.getBottom() + 1).withHeight (14).expanded (20, 0), Justification::centred);
     g.drawText ("LINK",  linkButton.getBounds().withY (linkButton.getBottom() - 4).withHeight (14).expanded (20, 0), Justification::centred);
 }

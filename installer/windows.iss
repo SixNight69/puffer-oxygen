@@ -1,5 +1,5 @@
 ; Inno Setup script: PufferOxygen VST3 installer for Windows (Ableton Live, FL Studio, Cubase, ...)
-#define AppVer "1.0.0"
+#define AppVer "1.1.0"
 
 [Setup]
 AppId={{3D8F7B20-6C1E-4A9B-B5F2-0FF5E0A1B001}

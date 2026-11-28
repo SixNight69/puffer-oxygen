@@ -7,7 +7,8 @@
 //   氣泡 MID AIR  : dynamic presence (≈2–6 kHz) — band lift + gentle harmonic exciter
 //   氧氣 HIGH AIR : dynamic air (≈9–20 kHz)     — shelf-like lift + top-octave exciter
 //   Both are "dynamic": quiet parts (breaths, tails) get more air than loud parts.
-//   Built-in sibilance guard: on "s / sh / ts" the added air backs off automatically.
+//   唇齒聲消除 DE-ESS (switch): on "s / sh / ts" the added air backs off and the sibilant band
+//                              of the voice itself is pulled down (up to ~ -6 dB).
 //   空靈 ETHER    : a faint, very short airy halo made only from the highs.
 class PufferProcessor : public juce::AudioProcessor
 {
@@ -61,11 +62,13 @@ private:
     std::atomic<float>* pMid = nullptr;
     std::atomic<float>* pHigh = nullptr;
     std::atomic<float>* pEther = nullptr;
+    std::atomic<float>* pDeess = nullptr;
 
     double sr = 44100.0;
 
     // per channel
     SVF midBand, midExcPre, midExcPost, highShelf, highExcPre, highExcPost, sibBand, etherIn;
+    juce::dsp::IIR::Filter<float> airShelf[2];
     float envMid[2] {}, envHigh[2] {};
     float sibEnv = 0.0f, fullEnv = 0.0f, guard = 0.0f;
     float envAtt = 0.9f, envRel = 0.99f, sibAtt = 0.9f, sibRel = 0.99f;

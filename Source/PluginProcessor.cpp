@@ -28,6 +28,7 @@ PufferProcessor::PufferProcessor()
     pMid   = apvts.getRawParameterValue ("mid");
     pHigh  = apvts.getRawParameterValue ("high");
     pEther = apvts.getRawParameterValue ("ether");
+    pDeess = apvts.getRawParameterValue ("deess");
 }
 
 AudioProcessorValueTreeState::ParameterLayout PufferProcessor::createLayout()
@@ -42,6 +43,7 @@ AudioProcessorValueTreeState::ParameterLayout PufferProcessor::createLayout()
                                                   AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "ether", 1 }, "Ether", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "link", 1 }, "Link", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "deess", 1 }, "De-Ess", true));
     return l;
 }
 
@@ -73,6 +75,9 @@ void PufferProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setup (sibBand,     T::bandpass,  6500.0f, 1.0f);
     setup (etherIn,     T::highpass,  5500.0f, 0.707f);
 
+    auto shelfCoefs = dsp::IIR::Coefficients<float>::makeHighShelf (sampleRate, jmin (8000.0f, nyq), 0.707f,
+                                                                     Decibels::decibelsToGain (12.0f));
+    for (auto& f : airShelf) { f.coefficients = shelfCoefs; f.reset(); }
     envMid[0] = envMid[1] = envHigh[0] = envHigh[1] = 0.0f;
     envAtt = (float) std::exp (-1.0 / (0.002 * sr));
     envRel = (float) std::exp (-1.0 / (0.060 * sr));
@@ -121,7 +126,7 @@ void PufferProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     inputLevel.store (levelEnv);
 
     // idle: nothing to add -> untouched pass-through
-    const bool nothingOn = midSmooth.getTargetValue() <= 0.0f && highSmooth.getTargetValue() <= 0.0f
+    const bool nothingOn = pDeess->load() <= 0.5f && midSmooth.getTargetValue() <= 0.0f && highSmooth.getTargetValue() <= 0.0f
                            && etherSmooth.getTargetValue() <= 0.0f
                            && ! midSmooth.isSmoothing() && ! highSmooth.isSmoothing() && ! etherSmooth.isSmoothing();
     if (nothingOn && silentBlocks > 4)
@@ -133,6 +138,7 @@ void PufferProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     float* L = buffer.getWritePointer (0);
     float* R = stereo ? buffer.getWritePointer (1) : nullptr;
     float etherPeak = 0.0f;
+    const bool deessOn = pDeess->load() > 0.5f;
 
     for (int s = 0; s < n; ++s)
     {
@@ -144,8 +150,9 @@ void PufferProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         const float xr = stereo ? R[s] : xl;
 
         // --- sibilance guard (linked across channels) ---
-        const float sl = std::abs (sibBand.processSample (0, xl));
-        const float srr = stereo ? std::abs (sibBand.processSample (1, xr)) : sl;
+        const float sibL = sibBand.processSample (0, xl);
+        const float sibR = stereo ? sibBand.processSample (1, xr) : sibL;
+        const float sl = std::abs (sibL), srr = std::abs (sibR);
         const float sib = jmax (sl, srr), full = jmax (std::abs (xl), std::abs (xr));
         sibEnv  = sib  + (sib  > sibEnv  ? sibAtt : sibRel) * (sibEnv  - sib);
         fullEnv = full + (full > fullEnv ? sibAtt : sibRel) * (fullEnv - full);
@@ -153,7 +160,9 @@ void PufferProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         const float gTarget = jlimit (0.0f, 1.0f, (ratio - 0.30f) / 0.35f)
                             * jlimit (0.0f, 1.0f, (dbOf (sibEnv) + 50.0f) / 20.0f);
         guard = gTarget + (gTarget > guard ? sibAtt : sibRel) * (guard - gTarget);
-        const float reduce = 1.0f - 0.85f * guard;
+        const float g = deessOn ? guard : 0.0f;
+        const float reduce = 1.0f - 0.85f * g;
+        const float sibCut = 0.5f * g;            // up to ~ -6 dB in the 5-9 kHz band of the voice itself
 
         float out[2] = { xl, xr };
         float eIn[2];
@@ -164,18 +173,20 @@ void PufferProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
             // 氣泡 MID AIR: presence band + harmonics, more on quiet parts
             const float mb = midBand.processSample (c, x);
             envMid[c] = std::abs (mb) + (std::abs (mb) > envMid[c] ? envAtt : envRel) * (envMid[c] - std::abs (mb));
-            const float dynM = 1.0f / (1.0f + 6.0f * envMid[c]);
+            const float dynM = 1.0f / (1.0f + 3.0f * envMid[c]);
             const float mh = midExcPost.processSample (c, harmonics (2.0f * midExcPre.processSample (c, x), 0.15f));
-            const float midAdd = (3.4f * mb + 3.0f * mh) * dynM * midAmt;
+            const float midAdd = (4.0f * mb + 3.4f * mh) * dynM * midAmt;
 
             // 氧氣 HIGH AIR: top lift + top-octave harmonics, more on breaths and tails
             const float hs = highShelf.processSample (c, x);
             envHigh[c] = std::abs (hs) + (std::abs (hs) > envHigh[c] ? envAtt : envRel) * (envHigh[c] - std::abs (hs));
-            const float dynH = 1.0f / (1.0f + 10.0f * envHigh[c]);
+            const float dynH = 1.0f / (1.0f + 5.0f * envHigh[c]);
             const float hh = highExcPost.processSample (c, harmonics (3.0f * highExcPre.processSample (c, x), 0.2f));
-            const float highAdd = (2.8f * hs + 2.8f * hh) * dynH * highAmt;
+            // minimum-phase high shelf (+12 dB at full) blended in: lifts the top without scooping the mids
+            const float shelf = airShelf[c].processSample (x);
+            const float highAdd = ((shelf - x) + 3.2f * hh) * dynH * highAmt;
 
-            out[c] = x + (midAdd + highAdd) * reduce;
+            out[c] = x + (midAdd + highAdd) * reduce - sibCut * (c == 0 ? sibL : sibR);
             eIn[c] = etherIn.processSample (c, x) * reduce;
         }
         if (! stereo) eIn[1] = eIn[0];
@@ -219,8 +230,9 @@ void PufferProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
     for (auto* f : { &midBand, &midExcPre, &midExcPost, &highShelf, &highExcPre, &highExcPost, &sibBand, &etherIn })
         f->snapToZero();
+    for (auto& f : airShelf) f.snapToZero();
 
-    sibilance.store (guard);
+    sibilance.store (deessOn ? guard : 0.0f);
     silentBlocks = (etherPeak < 1.0e-5f) ? silentBlocks + 1 : 0;
 }
 

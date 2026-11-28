@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 NAME="PufferOxygen"
-VERSION="1.0.0"
+VERSION="1.1.0"
 BUNDLE_ID="com.riotaudio.pufferoxygen"
 DEV_APP_ID="${DEV_APP_ID:-}"
 DEV_INSTALLER_ID="${DEV_INSTALLER_ID:-}"

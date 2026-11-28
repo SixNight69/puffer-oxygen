@@ -36,9 +36,9 @@ private:
     PufferProcessor& proc;
 
     juce::Slider midKnob, highKnob;
-    juce::ToggleButton etherButton, linkButton;
+    juce::ToggleButton etherButton, deessButton, linkButton;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> midAttach, highAttach;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> etherAttach, linkAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> etherAttach, deessAttach, linkAttach;
     double lastMid = 0.0, lastHigh = 0.0;
     bool linking = false;
 
