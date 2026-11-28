@@ -1,0 +1,4 @@
+puffer-round.ttf is a subset (only the glyphs this plugin's interface uses) of
+"jf open huninn" (jf open 粉圓) 2.1 by justfont, renamed to "PufferRound" as required
+by the Reserved Font Name clause. Licensed under the SIL Open Font License 1.1 —
+see jf-openhuninn-OFL.txt.
